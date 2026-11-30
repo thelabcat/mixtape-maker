@@ -85,19 +85,19 @@ def get_duration(filename: str) -> float | None:
 
 # Search out files
 
-# Find any files, filter to audio only later
-if args.unlock_formats:
-    files = glob.glob(op.join(args.input_folder, "**"), recursive=True)
+# One recursive glob over the input folder.
+# "**" also returns directories (including the input folder itself),
+# and av.open raises on a directory, so keep regular files only.
+files = [
+    f for f in glob.glob(op.join(args.input_folder, "**"), recursive=True)
+    if op.isfile(f)
+    ]
 
-# Limit file search to formats supported by the CR-669
-else:
-    files = []
-    for ext_raw in EXTENSIONS:
-        for ext in (ext_raw, ext_raw.upper()):
-            files += glob.glob(op.join(
-                args.input_folder,
-                "**/*." + ext,
-                ), recursive=True)
+# Limit file search to formats supported by the CR-669.
+# Match the extension in any letter case, so "Song.Mp3" is included.
+# With --unlock-formats, find any files and filter to audio only later.
+if not args.unlock_formats:
+    files = [f for f in files if op.splitext(f)[1][1:].lower() in EXTENSIONS]
 
 assert files, "No files in allowed formats found"
 
