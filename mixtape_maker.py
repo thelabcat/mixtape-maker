@@ -102,7 +102,14 @@ if not args.unlock_formats:
 assert files, "No files in allowed formats found"
 
 print("Getting file durations...")
-durations_sec = {f: get_duration(f) for f in files}
+durations_sec = {}
+for f in files.copy():
+    try:
+        durations_sec[f] = get_duration(f)
+    except av.error.FFmpegError:
+        # FFmpeg could not read this file as media at all
+        print("Ignoring", f, "because it could not be opened as audio.")
+        files.remove(f)
 
 # Remove files of duration zero or without audio
 for f, d in durations_sec.copy().items():
@@ -112,7 +119,7 @@ for f, d in durations_sec.copy().items():
 
         # Had an audio stream, but of zero duration
         if d is not None:
-            print("Ignoring", f, "because it's audio stream is empty.")
+            print("Ignoring", f, "because its audio stream is empty.")
 
 totaltime_sec = sum(durations_sec.values())
 
@@ -121,6 +128,8 @@ def get_list_duration(filelist: Sequence[str]) -> float:
     """Calculate the duration of a track file list, with gaps"""
     # The durations of all the files,
     # plus the durations of the gaps between them
+    if not filelist:
+        return 0
     return sum(durations_sec[f] for f in filelist) + \
         args.gap * (len(filelist) - 1)
 
@@ -152,8 +161,12 @@ for side_name in sides:
                 ),
             key=get_list_duration)
 
-        # Search the global combo list once, and that's our track list
-        sides[side_name] = combos[bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration) - 1]
+        # Search the global combo list once, and that's our track list.
+        # A bisect result of 0 means no combo is short enough (or there are no combos),
+        # so leave this side empty.
+        fit_count = bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration)
+        if fit_count:
+            sides[side_name] = combos[fit_count - 1]
 
     else:
         # Count down from max size to min
