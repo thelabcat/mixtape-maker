@@ -192,12 +192,10 @@ for side_name in sides:
             # Chain the track count lists into one
             itertools.chain.from_iterable(
                 # Find all combinations for all track counts
-                (
-                    itertools.combinations(remaining_files, filecount)
-                    for filecount in range(len(remaining_files), 0, -1)
-                ),
-                key=get_list_duration,
+                itertools.combinations(remaining_files, filecount)
+                for filecount in range(len(remaining_files), 0, -1)
             ),
+            key=get_list_duration,
         )
 
         # None of the remaining possible combos will work,
