@@ -165,6 +165,8 @@ print(
     f"Found {len(files)} files, {str(timedelta(seconds=totaltime_sec))} of audio total."
 )
 
+assert durations_sec, "No readable audio files found in the input folder"
+
 assert min(durations_sec.values()) < TAPE_SIDE_SECONDS, (
     "No tracks will fit on tape side"
 )
