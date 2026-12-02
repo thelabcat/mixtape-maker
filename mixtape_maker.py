@@ -161,9 +161,7 @@ def get_list_duration(filelist: Sequence[str]) -> float:
     return sum(durations_sec[f] for f in filelist) + args.gap * (len(filelist) - 1)
 
 
-print(
-    f"Found {len(files)} files, {str(timedelta(seconds=totaltime_sec))} of audio total."
-)
+print(f"Found {len(files)} files, {timedelta(seconds=totaltime_sec)} of audio total.")
 
 assert durations_sec, "No readable audio files found in the input folder"
 
@@ -239,12 +237,12 @@ for side_name in sides:
     # we might as well do the telling the user what's on there
     dur = get_list_duration(sides[side_name])
     print(
-        f"Side {side_name}, duration {str(timedelta(seconds=dur))} seconds, {dur / TAPE_SIDE_SECONDS * 100:.2f}% full:"
+        f"Side {side_name}, duration {timedelta(seconds=dur)} seconds, {dur / TAPE_SIDE_SECONDS * 100:.2f}% full:"
     )
 
     position = 0  # Time progress in the tape, to show position of each track relative to stape start
     for f in sides[side_name]:
-        print("\t", str(timedelta(seconds=position)), f)
+        print("\t", timedelta(seconds=position), f)
         position += durations_sec[f] + args.gap
         remaining_files.remove(f)  # Do not use the files from one side on the other
 
