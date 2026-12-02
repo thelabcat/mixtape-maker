@@ -144,11 +144,11 @@ for side_name in sides:
     if args.max_power:
         # List of all combos must be ordered for bisect search to work
         combos = sorted(
-            # Chain the track count lists into one
-            itertools.chain(
+            # Chain the track count combinations into one
+            itertools.chain.from_iterable(
                 # Find all combinations for all track counts
-                *[itertools.combinations(remaining_files, filecount)
-                    for filecount in range(len(remaining_files), 0, -1)]
+                itertools.combinations(remaining_files, filecount)
+                for filecount in range(len(remaining_files), 0, -1)
                 ),
             key=get_list_duration)
 
