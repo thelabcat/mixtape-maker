@@ -103,11 +103,16 @@ assert shutil.which("ffmpeg"), "This program relies on FFmpeg being on PATH"
 
 def get_duration(filename: str) -> float | None:
     """Determine the audio duration of a media file via FFmpeg, None if no audio"""
-    with av.open(filename) as container:
-        audio_streams = [s for s in container.streams if s.type == "audio"]
-        if not audio_streams:
-            return None
-        return float(audio_streams[0].duration * audio_streams[0].time_base)
+    try:
+        with av.open(filename) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if not audio_streams:
+                return None
+            return float(audio_streams[0].duration * audio_streams[0].time_base)
+
+    except av.error.FFmpegError:
+        # FFmpeg could not read this file as media at all
+        return None
 
 
 # Search out files
@@ -130,7 +135,9 @@ if not args.unlock_formats:
 assert files, "No files in allowed formats found"
 
 print("Getting file durations...")
-durations_sec = {f: get_duration(f) for f in files}
+durations_sec = {}
+for f in files.copy():
+    durations_sec[f] = get_duration(f)
 
 # Remove files of duration zero or without audio
 for f, d in durations_sec.copy().items():
@@ -140,7 +147,7 @@ for f, d in durations_sec.copy().items():
 
         # Had an audio stream, but of zero duration
         if d is not None:
-            print("Ignoring", f, "because it's audio stream is empty.")
+            print("Ignoring", f, "because its audio stream is empty.")
 
 totaltime_sec = sum(durations_sec.values())
 
@@ -149,10 +156,17 @@ def get_list_duration(filelist: Sequence[str]) -> float:
     """Calculate the duration of a track file list, with gaps"""
     # The durations of all the files,
     # plus the durations of the gaps between them
+    if not filelist:
+        return 0
     return sum(durations_sec[f] for f in filelist) + args.gap * (len(filelist) - 1)
 
 
+print(
+    f"Found {len(files)} files, {str(timedelta(seconds=totaltime_sec))} of audio total."
+)
+
 print(f"Found {len(files)} files, {timedelta(seconds=totaltime_sec)} of audio total.")
+assert durations_sec, "No readable audio files found in the input folder"
 
 assert min(durations_sec.values()) < TAPE_SIDE_SECONDS, (
     "No tracks will fit on tape side"
@@ -171,10 +185,14 @@ if args.max_power:
     )
 
 for side_name in sides:
+    # No music left to add
+    if not remaining_files:
+        break
+
     if args.max_power:
         # List of all combos must be ordered for bisect search to work
         combos = sorted(
-            # Chain the track count combinations into one
+            # Chain the track count lists into one
             itertools.chain.from_iterable(
                 # Find all combinations for all track counts
                 itertools.combinations(remaining_files, filecount)
@@ -183,13 +201,21 @@ for side_name in sides:
             key=get_list_duration,
         )
 
-        # Search the global combo list once, and that's our track list
+        # None of the remaining possible combos will work,
+        # stop trying to fill whatever sides remain
+        if get_list_duration(combos[0]) > TAPE_SIDE_SECONDS:
+            break
+
+        # Search the global combo list once, and that's our track list.
+        # This subtraction should be safe, because the only way the bisect result
+        # could equal 0 is if the bottom of the list were longer than TAPE_SIDE_SECONDS,
+        # which we check for above.
         sides[side_name] = combos[
             bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration) - 1
         ]
 
     else:
-        # Count down from max size to min
+        # Count down from max number of tracks to just one
         for filecount in range(len(remaining_files), 0, -1):
             # Find all the possible combos of X songs, and sort them by length, shortest first
             combos = sorted(
