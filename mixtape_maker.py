@@ -43,22 +43,49 @@ Phillips TAR5109.""",
     formatter_class=argparse.ArgumentDefaultsHelpFormatter,
 )
 
-parser.add_argument("-t", "--tape-size", type=int, default=60,
-                    help="Tape cassette size (in minutes)")
-parser.add_argument("-g", "--gap", type=int, default=3,
-                    help="Gap (in seconds) between tracks")
-parser.add_argument("-e", "--end-margin", type=int, default=5 * 60,
-                    help="Margin of silence (in seconds) at the end to prevent looping")
-parser.add_argument("-u", "--unlock-formats", action="store_true",
-                    help="Allow ANY file with an audio stream, not just CR-669 supported ones")
-parser.add_argument("-m", "--max-power", action="store_true",
-                    help="Search through all combinations at once for best fit, rather than N-tracks sets at a time. Heavier, but may achieve closer to full tape use.")
-parser.add_argument("-p", "--print-only", action="store_true",
-                    help="Only print generated ordering, do not create output folders")
-parser.add_argument("input_folder", nargs="?", default="./music",
-                    help="What folder to search for track options")
-parser.add_argument("output_folder", nargs="?", default=".",
-                    help="Where to place the generated A and B folders")
+parser.add_argument(
+    "-t", "--tape-size", type=int, default=60, help="Tape cassette size (in minutes)"
+)
+parser.add_argument(
+    "-g", "--gap", type=int, default=3, help="Gap (in seconds) between tracks"
+)
+parser.add_argument(
+    "-e",
+    "--end-margin",
+    type=int,
+    default=5 * 60,
+    help="Margin of silence (in seconds) at the end to prevent looping",
+)
+parser.add_argument(
+    "-u",
+    "--unlock-formats",
+    action="store_true",
+    help="Allow ANY file with an audio stream, not just CR-669 supported ones",
+)
+parser.add_argument(
+    "-m",
+    "--max-power",
+    action="store_true",
+    help="Search through all combinations at once for best fit, rather than N-tracks sets at a time. Heavier, but may achieve closer to full tape use.",
+)
+parser.add_argument(
+    "-p",
+    "--print-only",
+    action="store_true",
+    help="Only print generated ordering, do not create output folders",
+)
+parser.add_argument(
+    "input_folder",
+    nargs="?",
+    default="./music",
+    help="What folder to search for track options",
+)
+parser.add_argument(
+    "output_folder",
+    nargs="?",
+    default=".",
+    help="Where to place the generated A and B folders",
+)
 
 args = parser.parse_args()
 
@@ -76,11 +103,16 @@ assert shutil.which("ffmpeg"), "This program relies on FFmpeg being on PATH"
 
 def get_duration(filename: str) -> float | None:
     """Determine the audio duration of a media file via FFmpeg, None if no audio"""
-    with av.open(filename) as container:
-        audio_streams = [s for s in container.streams if s.type == "audio"]
-        if not audio_streams:
-            return None
-        return float(audio_streams[0].duration * audio_streams[0].time_base)
+    try:
+        with av.open(filename) as container:
+            audio_streams = [s for s in container.streams if s.type == "audio"]
+            if not audio_streams:
+                return None
+            return float(audio_streams[0].duration * audio_streams[0].time_base)
+
+    except av.error.FFmpegError:
+        # FFmpeg could not read this file as media at all
+        return None
 
 
 # Search out files
@@ -89,9 +121,10 @@ def get_duration(filename: str) -> float | None:
 # "**" also returns directories (including the input folder itself),
 # and av.open raises on a directory, so keep regular files only.
 files = [
-    f for f in glob.glob(op.join(args.input_folder, "**"), recursive=True)
+    f
+    for f in glob.glob(op.join(args.input_folder, "**"), recursive=True)
     if op.isfile(f)
-    ]
+]
 
 # Limit file search to formats supported by the CR-669.
 # Match the extension in any letter case, so "Song.Mp3" is included.
@@ -104,12 +137,7 @@ assert files, "No files in allowed formats found"
 print("Getting file durations...")
 durations_sec = {}
 for f in files.copy():
-    try:
-        durations_sec[f] = get_duration(f)
-    except av.error.FFmpegError:
-        # FFmpeg could not read this file as media at all
-        print("Ignoring", f, "because it could not be opened as audio.")
-        files.remove(f)
+    durations_sec[f] = get_duration(f)
 
 # Remove files of duration zero or without audio
 for f, d in durations_sec.copy().items():
@@ -130,14 +158,16 @@ def get_list_duration(filelist: Sequence[str]) -> float:
     # plus the durations of the gaps between them
     if not filelist:
         return 0
-    return sum(durations_sec[f] for f in filelist) + \
-        args.gap * (len(filelist) - 1)
+    return sum(durations_sec[f] for f in filelist) + args.gap * (len(filelist) - 1)
 
 
-print(f"Found {len(files)} files, {str(timedelta(seconds=totaltime_sec))} of audio total.")
+print(
+    f"Found {len(files)} files, {str(timedelta(seconds=totaltime_sec))} of audio total."
+)
 
-assert min(durations_sec.values()
-           ) < TAPE_SIDE_SECONDS, "No tracks will fit on tape side"
+assert min(durations_sec.values()) < TAPE_SIDE_SECONDS, (
+    "No tracks will fit on tape side"
+)
 
 # Ends up being files we didn't use for one, then either side
 remaining_files = files.copy()
@@ -147,7 +177,9 @@ print("Finding maximum side packing...")
 sides = {"A": [], "B": []}
 
 if args.max_power:
-    print("Max search power enabled, finding all combination durations at once per side...")
+    print(
+        "Max search power enabled, finding all combination durations at once per side..."
+    )
 
 for side_name in sides:
     if args.max_power:
@@ -156,23 +188,35 @@ for side_name in sides:
             # Chain the track count lists into one
             itertools.chain(
                 # Find all combinations for all track counts
-                *[itertools.combinations(remaining_files, filecount)
-                    for filecount in range(len(remaining_files), 0, -1)]
-                ),
-            key=get_list_duration)
+                *[
+                    itertools.combinations(remaining_files, filecount)
+                    for filecount in range(len(remaining_files), 0, -1)
+                ]
+            ),
+            key=get_list_duration,
+        )
+
+        # None of the remaining possible combos will work,
+        # stop trying to fill whatever sides remain
+        if get_list_duration(combos[0]) > TAPE_SIDE_SECONDS:
+            break
 
         # Search the global combo list once, and that's our track list.
-        # A bisect result of 0 means no combo is short enough (or there are no combos),
-        # so leave this side empty.
-        fit_count = bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration)
-        if fit_count:
-            sides[side_name] = combos[fit_count - 1]
+        # This subtraction should be safe, because the only way the bisect result
+        # could equal 0 is if the bottom of the list were longer than TAPE_SIDE_SECONDS,
+        # which we check for above.
+        sides[side_name] = combos[
+            bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration) - 1
+        ]
 
     else:
-        # Count down from max size to min
+        # Count down from max number of tracks to just one
         for filecount in range(len(remaining_files), 0, -1):
             # Find all the possible combos of X songs, and sort them by length, shortest first
-            combos = sorted(itertools.combinations(remaining_files, filecount), key=get_list_duration)
+            combos = sorted(
+                itertools.combinations(remaining_files, filecount),
+                key=get_list_duration,
+            )
 
             # None of these combos will work, skip this file count
             if get_list_duration(combos[0]) > TAPE_SIDE_SECONDS:
@@ -182,14 +226,17 @@ for side_name in sides:
             # This subtraction should be safe, because the only way the bisect result
             # could equal 0 is if the bottom of the list were longer than TAPE_SIDE_SECONDS,
             # which we check for above.
-            sides[side_name] = combos[bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration) - 1]
+            sides[side_name] = combos[
+                bisect(combos, TAPE_SIDE_SECONDS, key=get_list_duration) - 1
+            ]
             break
 
     # While we're iterating through the side to remove the files we used,
     # we might as well do the telling the user what's on there
     dur = get_list_duration(sides[side_name])
     print(
-        f"Side {side_name}, duration {str(timedelta(seconds=dur))} seconds, {dur / TAPE_SIDE_SECONDS * 100:.2f}% full:")
+        f"Side {side_name}, duration {str(timedelta(seconds=dur))} seconds, {dur / TAPE_SIDE_SECONDS * 100:.2f}% full:"
+    )
 
     position = 0  # Time progress in the tape, to show position of each track relative to stape start
     for f in sides[side_name]:
@@ -227,6 +274,7 @@ for side_name, side in sides.items():
     digits = len(str(track_count * 2))
 
     # Copy over the tracks, with numbering to put them in order, and gaps in between
+    i = 0
     for i, f in enumerate(side):
         # Tracks are filename numbered 1, 3, 5 and so on
         shutil.copy(f, op.join(folder, f"{i * 2 + 1:0{digits}} {op.basename(f)}"))
@@ -237,7 +285,8 @@ for side_name, side in sides.items():
             GAP_SEG.export(op.join(folder, f"{i * 2 + 2:0{digits}} blank gap.mp3"))
 
     # Replace the last gap with one long enough to fill the cassette and then some
-    AudioSegment.silent((TAPE_SIDE_SECONDS - get_list_duration(side) + args.end_margin)
-                        * 1000).export(op.join(folder, f"{i * 2 + 2:0{digits}} blank loopstop.mp3"))
+    AudioSegment.silent(
+        (TAPE_SIDE_SECONDS - get_list_duration(side) + args.end_margin) * 1000
+    ).export(op.join(folder, f"{i * 2 + 2:0{digits}} blank loopstop.mp3"))
 
 print("Done.")
